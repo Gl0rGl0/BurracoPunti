@@ -106,34 +106,55 @@ class BurracoApi:
         self.save_dir = get_save_dir()
         self.filename = get_stats_filename()
         self.save_path = os.path.join(self.save_dir, self.filename)
+        self._save_lock = threading.Lock()
 
     def save_tournament_data(self, json_data):
         """ Auto-save tournament state to local JSON file in user Documents directory """
         try:
-            try:
-                data = json.loads(json_data)
-                if isinstance(data, dict) and "config" in data and isinstance(data["config"], dict):
-                    custom_dir = data["config"].get("directoryName")
-                    if custom_dir and isinstance(custom_dir, str) and custom_dir.strip():
-                        new_save_dir = os.path.join(get_user_documents_dir(), custom_dir.strip())
-                        if new_save_dir != self.save_dir:
-                            self.save_dir = new_save_dir
-                            self.save_path = os.path.join(self.save_dir, self.filename)
-                    new_title = data["config"].get("appTitle")
-                    if new_title and webview.windows:
-                        try:
-                            webview.windows[0].set_title(new_title)
-                        except Exception:
-                            pass
-            except Exception:
-                pass
+            with self._save_lock:
+                try:
+                    data = json.loads(json_data)
+                    if isinstance(data, dict) and "config" in data and isinstance(data["config"], dict):
+                        custom_dir = data["config"].get("directoryName")
+                        if custom_dir and isinstance(custom_dir, str) and custom_dir.strip():
+                            new_save_dir = os.path.join(get_user_documents_dir(), custom_dir.strip())
+                            if new_save_dir != self.save_dir:
+                                self.save_dir = new_save_dir
+                                self.save_path = os.path.join(self.save_dir, self.filename)
+                        new_title = data["config"].get("appTitle")
+                        if new_title and webview.windows:
+                            try:
+                                webview.windows[0].set_title(new_title)
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
 
-            os.makedirs(self.save_dir, exist_ok=True)
-            with open(self.save_path, "w", encoding="utf-8") as f:
-                f.write(json_data)
+                os.makedirs(self.save_dir, exist_ok=True)
+                tmp_path = f"{self.save_path}.tmp"
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    f.write(json_data)
+                os.replace(tmp_path, self.save_path)
             return {"success": True, "path": self.save_path}
         except Exception as e:
             print(f"Error saving tournament data: {e}")
+            return {"success": False, "error": str(e)}
+
+    def apply_live_update(self):
+        """ Load updated live_web/index.html into the active PyWebView window """
+        try:
+            live_html = os.path.join(get_live_app_dir(), "index.html")
+            if not os.path.exists(live_html) or os.path.getsize(live_html) <= 500:
+                return {"success": False, "error": "File di aggiornamento live_web/index.html non trovato o incompleto."}
+            win = webview.windows[0] if webview.windows else None
+            if not win:
+                return {"success": False, "error": "Finestra desktop non disponibile."}
+            from pathlib import Path
+            file_uri = Path(live_html).resolve().as_uri()
+            win.load_url(file_uri)
+            return {"success": True}
+        except Exception as e:
+            print(f"Error applying live update: {e}")
             return {"success": False, "error": str(e)}
 
     def load_tournament_data(self):
@@ -300,9 +321,14 @@ def check_for_background_updates(window, current_version):
     try:
         import urllib.request
         base_url = remote_url.rstrip('/')
-        manifest_url = f"{base_url}/manifest.json"
-        
-        req = urllib.request.Request(manifest_url, headers={'User-Agent': f'BurracoDesktop/{current_version}'})
+        ts = int(time.time())
+        manifest_url = f"{base_url}/manifest.json?t={ts}"
+        req_headers = {
+            'User-Agent': f'BurracoDesktop/{current_version}',
+            'Cache-Control': 'no-cache'
+        }
+
+        req = urllib.request.Request(manifest_url, headers=req_headers)
         with urllib.request.urlopen(req, timeout=3.5) as resp:
             if resp.status != 200:
                 return
@@ -315,45 +341,68 @@ def check_for_background_updates(window, current_version):
         print(f"Info: Rilevata nuova versione v{remote_version} su Cloudflare (attuale: v{current_version}). Download in background...")
 
         live_dir = get_live_app_dir()
-        staging_dir = os.path.join(os.path.dirname(live_dir), "staging_web")
+        base_app_dir = os.path.dirname(live_dir)
+        staging_dir = os.path.join(base_app_dir, "staging_web")
+        backup_dir = os.path.join(base_app_dir, "live_web_bak")
         if os.path.exists(staging_dir):
             shutil.rmtree(staging_dir, ignore_errors=True)
         os.makedirs(staging_dir, exist_ok=True)
 
+        all_ok = True
         for rel_path in ASSETS_TO_DOWNLOAD:
-            asset_url = f"{base_url}/{rel_path}"
+            asset_url = f"{base_url}/{rel_path}?t={ts}"
             target_path = os.path.join(staging_dir, rel_path.replace('/', os.sep))
             os.makedirs(os.path.dirname(target_path), exist_ok=True)
-            
+
             try:
-                asset_req = urllib.request.Request(asset_url, headers={'User-Agent': f'BurracoDesktop/{current_version}'})
+                asset_req = urllib.request.Request(asset_url, headers=req_headers)
                 with urllib.request.urlopen(asset_req, timeout=4.0) as a_resp:
-                    if a_resp.status == 200:
+                    data = a_resp.read() if a_resp.status == 200 else b''
+                    if a_resp.status == 200 and len(data) > 0:
                         with open(target_path, "wb") as out_f:
-                            out_f.write(a_resp.read())
+                            out_f.write(data)
+                    else:
+                        all_ok = False
+                        break
             except Exception as e:
                 print(f"Avviso download {rel_path}: {e}")
+                all_ok = False
+                break
 
         staging_index = os.path.join(staging_dir, "index.html")
-        if os.path.exists(staging_index) and os.path.getsize(staging_index) > 500:
-            for root, dirs, files in os.walk(staging_dir):
-                rel_root = os.path.relpath(root, staging_dir)
-                dest_root = os.path.join(live_dir, rel_root)
-                os.makedirs(dest_root, exist_ok=True)
-                for f in files:
-                    src_f = os.path.join(root, f)
-                    dest_f = os.path.join(dest_root, f)
-                    shutil.copy2(src_f, dest_f)
-
+        if not all_ok or not os.path.exists(staging_index) or os.path.getsize(staging_index) <= 500:
             shutil.rmtree(staging_dir, ignore_errors=True)
-            print(f"SUCCESS: Aggiornamento v{remote_version} pronto nella cache locale.")
+            print("Avviso: Download aggiornamento incompleto, scartato staging_web.")
+            return
 
-            # Inform UI
-            js_call = f"if (window.onAppUpdateAvailable) {{ window.onAppUpdateAvailable('{remote_version}'); }}"
-            try:
-                window.evaluate_js(js_call)
-            except Exception:
-                pass
+        if os.path.exists(backup_dir):
+            shutil.rmtree(backup_dir, ignore_errors=True)
+
+        moved_live = False
+        try:
+            if os.path.exists(live_dir):
+                os.replace(live_dir, backup_dir)
+                moved_live = True
+            os.replace(staging_dir, live_dir)
+            if moved_live and os.path.exists(backup_dir):
+                shutil.rmtree(backup_dir, ignore_errors=True)
+        except Exception as swap_err:
+            if moved_live and os.path.exists(backup_dir) and not os.path.exists(live_dir):
+                try:
+                    os.replace(backup_dir, live_dir)
+                except Exception:
+                    pass
+            shutil.rmtree(staging_dir, ignore_errors=True)
+            raise swap_err
+
+        print(f"SUCCESS: Aggiornamento v{remote_version} pronto nella cache locale.")
+
+        # Inform UI
+        js_call = f"if (window.onAppUpdateAvailable) {{ window.onAppUpdateAvailable('{remote_version}'); }}"
+        try:
+            window.evaluate_js(js_call)
+        except Exception:
+            pass
     except Exception as e:
         print(f"Info: Controllo aggiornamenti background completato ({e})")
 
@@ -416,12 +465,13 @@ def main():
         text_select=True
     )
 
-    # Avvia controllo e download aggiornamenti in background senza bloccare la UI
-    threading.Thread(
-        target=check_for_background_updates,
-        args=(window, active_version),
-        daemon=True
-    ).start()
+    # Avvia controllo e download aggiornamenti in background solo in modalità locale
+    if "--remote" not in sys.argv:
+        threading.Thread(
+            target=check_for_background_updates,
+            args=(window, active_version),
+            daemon=True
+        ).start()
 
     app_icon = get_app_icon()
     webview.start(debug=False, icon=app_icon, private_mode=False)

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'burraco-cache-v1.4.5';
+const CACHE_NAME = 'burraco-cache-v1.4.6';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -26,22 +26,25 @@ const ASSETS_TO_CACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      // Salva tutte le risorse individualmente per tolleranza ad errori di rete
+      // Pre-carica tutti gli asset: se anche un solo file fallisce, install fallisce
+      // mantenendo integro il worker attivo precedente
       await Promise.all(
         ASSETS_TO_CACHE.map(async (url) => {
-          try {
-            const res = await fetch(url, { cache: 'reload' });
-            if (res && (res.ok || res.type === 'opaque')) {
-              await cache.put(url, res);
-            }
-          } catch (err) {
-            console.warn('Burraco PWA: impossibile pre-caricare ' + url, err);
+          const res = await fetch(url, { cache: 'reload' });
+          if (!res || (!res.ok && res.type !== 'opaque')) {
+            throw new Error(`Burraco PWA: precache fallito per ${url} (status ${res ? res.status : 'unknown'})`);
           }
+          await cache.put(url, res);
         })
       );
     })
   );
-  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -89,21 +92,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 2. Risorse statiche (CSS, JS, immagini, font, libreria XLSX)
-  // Strategia Cache-First: restituisce istantaneamente la versione in cache (indispensabile per funzionare offline senza connessione).
-  // Se la connessione è attiva, sincronizza in background per la sessione successiva.
+  // Strategia Cache-First: restituisce istantaneamente la versione in cache senza
+  // contaminarla in background; gli aggiornamenti passano dal nuovo CACHE_NAME.
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       if (cachedResponse) {
-        if (navigator.onLine) {
-          fetch(event.request)
-            .then((networkResponse) => {
-              if (networkResponse && networkResponse.status === 200) {
-                const copy = networkResponse.clone();
-                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-              }
-            })
-            .catch(() => {});
-        }
         return cachedResponse;
       }
 

@@ -614,7 +614,7 @@ if (!js.includes('if (this.roundVpCheckBanner) this.roundVpCheckBanner.style.dis
 console.log('- Reset banner e checkmark garantito quando non ci sono coppie (OK)');
 console.log('>>> TEST 14 SUPERATO CON SUCCESSO! Tabellone pulito all\'avvio e nessun falso allarme.');
 
-console.log('\n--- TEST 15: Verifica Avviso Avanzamento con Punteggi Errati (❌), Offline SW e Versione v1.4.5 ---');
+console.log('\n--- TEST 15: Verifica Avviso Avanzamento con Punteggi Errati (❌), Offline SW e Versione v1.4.6 ---');
 if (html.includes('id="setting-toggle-score-warning"')) {
   throw new Error('Test 15 fallito: toggle setting-toggle-score-warning deve essere rimosso da index.html!');
 }
@@ -622,19 +622,19 @@ if (!js.includes('confirmInvalidRoundsAndProceed') || !js.includes('Sono consape
   throw new Error('Test 15 fallito: conferma avanzamento con punteggi errati (Sono consapevole / Torna indietro) mancante in app.js!');
 }
 const testCfg = BurracoExcel._getConfig ? BurracoExcel._getConfig() : (BURRACO_CONFIG || {});
-if (testCfg.version !== '1.4.5') {
-  throw new Error(`Test 15 fallito: BURRACO_CONFIG.version deve essere 1.4.5, trovato ${testCfg.version}!`);
+if (testCfg.version !== '1.4.6') {
+  throw new Error(`Test 15 fallito: BURRACO_CONFIG.version deve essere 1.4.6, trovato ${testCfg.version}!`);
 }
 const swContent = fs.readFileSync(path.join(__dirname, 'src', 'sw.js'), 'utf8');
-if (!swContent.includes('burraco-cache-v1.4.5')) {
-  throw new Error('Test 15 fallito: CACHE_NAME in sw.js non aggiornato a v1.4.5!');
+if (!swContent.includes('burraco-cache-v1.4.6')) {
+  throw new Error('Test 15 fallito: CACHE_NAME in sw.js non aggiornato a v1.4.6!');
 }
 if (!swContent.includes('ignoreSearch: true')) {
   throw new Error('Test 15 fallito: sw.js non include ignoreSearch: true per la resilienza offline!');
 }
 const manifestContent = fs.readFileSync(path.join(__dirname, 'src', 'manifest.json'), 'utf8');
-if (!manifestContent.includes('"version": "1.4.5"')) {
-  throw new Error('Test 15 fallito: version in manifest.json non aggiornata a 1.4.5!');
+if (!manifestContent.includes('"version": "1.4.6"')) {
+  throw new Error('Test 15 fallito: version in manifest.json non aggiornata a 1.4.6!');
 }
 if (!html.includes('id="btn-share-image"')) {
   throw new Error('Test 15 fallito: pulsante id="btn-share-image" mancante in index.html!');
@@ -646,8 +646,8 @@ console.log('- Toggle setting-toggle-score-warning rimosso dalla UI delle impost
 console.log('- Controller app.js mostra ❌ e chiede conferma (Sono consapevole / Torna indietro) all\'avanzamento (OK)');
 console.log('- Supporto condivisione nativa e protezione iPad (btnShareImage / isIOS) verificato (OK)');
 console.log('- Service worker configurato con Cache-First e ignoreSearch: true per supporto offline totale (OK)');
-console.log('- Versione v1.4.5 sincronizzata tra config.js, manifest.json, sw.js e index.html (OK)');
-console.log('>>> TEST 15 SUPERATO CON SUCCESSO! Avviso configurabile, export iPad, offline PWA e versione 1.4.5 allineati al 100%.');
+console.log('- Versione v1.4.6 sincronizzata tra config.js, manifest.json, sw.js e index.html (OK)');
+console.log('>>> TEST 15 SUPERATO CON SUCCESSO! Avviso configurabile, export iPad, offline PWA e versione 1.4.6 allineati al 100%.');
 
 console.log('\n--- TEST 16: Verifica Ricerca Rapida Turno e Attivazione Automatica Riposo per Squadre Dispari ---');
 if (!html.includes('id="round-search-input"')) {
@@ -1022,6 +1022,61 @@ console.log('- Blocco accesso Classifica fino a conclusione ultimo turno verific
 console.log('- Helper BurracoEngine.isRoundComplete e areAllRoundsComplete verificati con successo (OK)');
 console.log('- Gestione schema e migrazione legacy in BurracoStorage verificata (OK)');
 console.log('>>> TEST 22 SUPERATO CON SUCCESSO! Ciclo di vita e protezione blur punteggi conformi al 100%.');
+
+console.log('\n--- TEST 23: Verifica Coerenza Aggiornamenti Unificati (PWA + Desktop) ---');
+const mainPyContent = fs.readFileSync(path.join(__dirname, 'main.py'), 'utf8');
+
+// 1. Verifica che il blocco install in sw.js non contenga self.skipWaiting()
+const swInstallMatch = swContent.match(/addEventListener\(['"]install['"][\s\S]*?\n\}\);/);
+if (!swInstallMatch) {
+  throw new Error('Test 23 fallito: handler install non trovato in src/sw.js!');
+}
+if (swInstallMatch[0].includes('skipWaiting')) {
+  throw new Error('Test 23 fallito: sw.js install non deve chiamare self.skipWaiting() automaticamente!');
+}
+if (!swContent.includes('SKIP_WAITING')) {
+  throw new Error('Test 23 fallito: listener SKIP_WAITING mancante in src/sw.js!');
+}
+
+// 2. Verifica allineamento tra ASSETS_TO_CACHE (sw.js) e ASSETS_TO_DOWNLOAD (main.py)
+const swAssetsMatch = swContent.match(/const ASSETS_TO_CACHE\s*=\s*\[([\s\S]*?)\];/);
+const pyAssetsMatch = mainPyContent.match(/ASSETS_TO_DOWNLOAD\s*=\s*\[([\s\S]*?)\]/);
+if (!swAssetsMatch || !pyAssetsMatch) {
+  throw new Error('Test 23 fallito: impossibile estrarre ASSETS_TO_CACHE o ASSETS_TO_DOWNLOAD!');
+}
+const parseAssetList = (block) => Array.from(block.matchAll(/['"]([^'"]+)['"]/g))
+  .map(m => m[1].replace(/^\.\//, ''))
+  .filter(item => item !== '')
+  .sort();
+const swAssets = parseAssetList(swAssetsMatch[1]);
+const pyAssets = parseAssetList(pyAssetsMatch[1]);
+if (JSON.stringify(swAssets) !== JSON.stringify(pyAssets)) {
+  throw new Error(`Test 23 fallito: mismatch tra ASSETS_TO_CACHE (${swAssets.length}) e ASSETS_TO_DOWNLOAD (${pyAssets.length})!`);
+}
+
+// 3. Verifica coerenza versioni tra config.js, manifest.json e sw.js
+const cfgVer = testCfg.version;
+const manifestObj = JSON.parse(manifestContent);
+if (manifestObj.version !== cfgVer || !swContent.includes(`burraco-cache-v${cfgVer}`)) {
+  throw new Error(`Test 23 fallito: versioni non allineate (config=${cfgVer}, manifest=${manifestObj.version})!`);
+}
+
+// 4. Verifica UI pulsante unico e metodi chiave
+if (!html.includes('id="btn-app-update"') || html.includes('id="desktop-update-banner"')) {
+  throw new Error('Test 23 fallito: #btn-app-update mancante o #desktop-update-banner ancora presente in src/index.html!');
+}
+if (typeof BurracoStorage.flushState !== 'function') {
+  throw new Error('Test 23 fallito: BurracoStorage.flushState mancante in src/js/storage.js!');
+}
+if (!mainPyContent.includes('def apply_live_update(')) {
+  throw new Error('Test 23 fallito: apply_live_update mancante in main.py!');
+}
+
+console.log('- Service Worker: install senza skipWaiting automatico e con listener SKIP_WAITING (OK)');
+console.log(`- Coerenza asset PWA/Desktop verificata (${swAssets.length} file allineati) (OK)`);
+console.log(`- Coerenza versione v${cfgVer} tra config.js, manifest.json e sw.js (OK)`);
+console.log('- Pulsante unico #btn-app-update, flushState e apply_live_update presenti (OK)');
+console.log('>>> TEST 23 SUPERATO CON SUCCESSO! Architettura aggiornamenti unificata verificata al 100%.');
 
 console.log('\n=============================================');
 console.log('TUTTI I TEST MODULARI SONO PASSATI AL 100%!');

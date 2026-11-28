@@ -7,21 +7,39 @@ class BurracoApp {
   constructor() {
     this.state = BurracoStorage.loadState();
     this._suppressedAutoBye = new Set();
+    this._initialStateReady = false;
+    this._userHasInteracted = false;
+    this._pendingUpdate = null;
+    this._awaitingSwReload = false;
+    this._swReloading = false;
     this.initDOMElements();
     this.initFontZoom();
     this.initNetworkStatus();
+    this.initUpdateManager();
     this.bindEvents();
     this.render();
 
     // Helper per caricare lo stato salvato su disco da Python/PyWebView
     let pythonLoaded = false;
+    const markInitialReady = () => {
+      this._initialStateReady = true;
+      this.processPendingUpdate();
+    };
     const loadFromPython = () => {
-      pythonLoaded = true;
+      if (pythonLoaded) return;
       if (window.pywebview && window.pywebview.api && window.pywebview.api.load_tournament_data) {
+        pythonLoaded = true;
+        const prevLocal = this.state;
         window.pywebview.api.load_tournament_data().then(diskData => {
           if (diskData) {
             const parsedState = BurracoStorage.parseLoadedData(diskData);
             if (parsedState) {
+              if (prevLocal && prevLocal.currentGiornataKey === parsedState.currentGiornataKey) {
+                if (prevLocal.currentTab) parsedState.currentTab = prevLocal.currentTab;
+                if (typeof prevLocal.activeRoundIndex === 'number') parsedState.activeRoundIndex = prevLocal.activeRoundIndex;
+                if (prevLocal.unlockedRounds) parsedState.unlockedRounds = prevLocal.unlockedRounds;
+                if (prevLocal.acknowledgedInvalidRounds) parsedState.acknowledgedInvalidRounds = prevLocal.acknowledgedInvalidRounds;
+              }
               this.state = parsedState;
               this.applyConfig();
               this.syncSettingsUI();
@@ -29,12 +47,12 @@ class BurracoApp {
             }
           }
           this.checkInitialConfigPrompt();
+          markInitialReady();
         }).catch(err => {
           console.error('Errore lettura statistiche_tornei.json da Python:', err);
           this.checkInitialConfigPrompt();
+          markInitialReady();
         });
-      } else {
-        this.checkInitialConfigPrompt();
       }
     };
 
@@ -49,7 +67,7 @@ class BurracoApp {
     } else if (isDesktopEnvironment) {
       window.addEventListener('pywebviewready', loadFromPython);
       setTimeout(() => {
-        if (!pythonLoaded) {
+        if (!pythonLoaded && window.pywebview && window.pywebview.api) {
           loadFromPython();
         }
       }, 500);
@@ -58,8 +76,141 @@ class BurracoApp {
       setTimeout(() => {
         if (!pythonLoaded) {
           this.checkInitialConfigPrompt();
+          markInitialReady();
         }
       }, 100);
+    }
+  }
+
+  // ==========================================
+  // UNIFIED UPDATE MANAGER (PWA + DESKTOP)
+  // ==========================================
+  initUpdateManager() {
+    const markInteracted = (e) => {
+      if (e && e.target && e.target.closest && e.target.closest('#btn-app-update')) {
+        return;
+      }
+      this._userHasInteracted = true;
+    };
+    document.addEventListener('pointerdown', markInteracted, { capture: true, passive: true });
+    document.addEventListener('keydown', markInteracted, { capture: true, passive: true });
+    document.addEventListener('input', markInteracted, { capture: true, passive: true });
+
+    window.onAppUpdateAvailable = (newVersion) => {
+      this.handleUpdateAvailable('desktop', newVersion);
+    };
+
+    if (
+      typeof navigator !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+    ) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (this._awaitingSwReload && !this._swReloading) {
+          this._swReloading = true;
+          window.location.reload();
+        }
+      });
+
+      const attachSwMonitor = (reg) => {
+        if (!reg) return;
+        if (reg.waiting) {
+          this.handleUpdateAvailable('pwa', null);
+        }
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              this.handleUpdateAvailable('pwa', null);
+            }
+          });
+        });
+      };
+
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (reg) {
+          attachSwMonitor(reg);
+        } else {
+          navigator.serviceWorker.ready.then(attachSwMonitor).catch(() => {});
+        }
+      }).catch(() => {});
+    }
+  }
+
+  canAutoReloadAtStartup() {
+    if (!this._initialStateReady) return false;
+    if (this._userHasInteracted) return false;
+    if (document.querySelector('.modal-backdrop.active')) return false;
+    const validPairs = (this.state.pairs || []).filter(p => p && p.name && p.name.trim() !== '');
+    if (validPairs.length > 0) return false;
+    if (this.state.registrationConfirmed) return false;
+    if (this.hasAnyScores()) return false;
+    return true;
+  }
+
+  handleUpdateAvailable(source, version) {
+    this._pendingUpdate = { source, version: version || null };
+    if (!this._initialStateReady) {
+      return;
+    }
+    this.processPendingUpdate();
+  }
+
+  processPendingUpdate() {
+    if (!this._pendingUpdate) return;
+    if (this.canAutoReloadAtStartup()) {
+      this.applyPendingUpdate();
+      return;
+    }
+    const btn = document.getElementById('btn-app-update');
+    if (btn) {
+      btn.style.display = 'inline-flex';
+    }
+  }
+
+  async applyPendingUpdate() {
+    if (!this._pendingUpdate) return;
+    const activeEl = document.activeElement;
+    if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+      activeEl.blur();
+    }
+
+    await BurracoStorage.flushState(this.state);
+
+    if (this._pendingUpdate.source === 'pwa') {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.waiting) {
+          this._awaitingSwReload = true;
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          return;
+        }
+      } catch (e) {
+        console.warn('Errore attivazione Service Worker:', e);
+      }
+      window.location.reload();
+    } else if (this._pendingUpdate.source === 'desktop') {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.apply_live_update) {
+        try {
+          const res = await window.pywebview.api.apply_live_update();
+          if (res && res.success === false) {
+            this.showFeedbackModal({
+              title: 'Aggiornamento Non Riuscito',
+              message: res.error || 'Impossibile caricare la nuova versione locale.',
+              icon: '⚠️'
+            });
+          }
+        } catch (err) {
+          this.showFeedbackModal({
+            title: 'Aggiornamento Non Riuscito',
+            message: 'Errore durante il caricamento della nuova versione.',
+            icon: '⚠️'
+          });
+        }
+      } else {
+        window.location.reload();
+      }
     }
   }
 
@@ -867,21 +1018,9 @@ class BurracoApp {
       this.startNewEvening();
     });
 
-    // Desktop Auto-Update Banner
-    window.onAppUpdateAvailable = (newVersion) => {
-      const banner = document.getElementById('desktop-update-banner');
-      const verLabel = document.getElementById('update-banner-version');
-      if (banner && verLabel) {
-        verLabel.textContent = 'v' + newVersion;
-        banner.style.display = 'flex';
-      }
-    };
-    document.getElementById('btn-reload-updated-app')?.addEventListener('click', () => {
-      window.location.reload();
-    });
-    document.getElementById('btn-dismiss-update-banner')?.addEventListener('click', () => {
-      const banner = document.getElementById('desktop-update-banner');
-      if (banner) banner.style.display = 'none';
+    // Unified App Update Manager (PWA + Desktop)
+    document.getElementById('btn-app-update')?.addEventListener('click', () => {
+      this.applyPendingUpdate();
     });
 
     // Close buttons on all modals

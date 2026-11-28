@@ -8,7 +8,7 @@ const BURRACO_CONFIG = {
   // ==========================================
   // VERSIONAMENTO E RETE
   // ==========================================
-  version: "1.4.5",
+  version: "1.4.6",
   remoteUrl: "https://burracopunti.giust.workers.dev/",
 
   // ==========================================

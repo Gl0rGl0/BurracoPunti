@@ -269,9 +269,8 @@ const BurracoStorage = {
     });
   },
 
-  saveState(state) {
+  _persistLocalAndSerialize(state) {
     const utils = typeof window !== 'undefined' ? window.BurracoUtils : require('./utils');
-    try {
       if (!state.allGiornate) {
         state.allGiornate = {};
       }
@@ -322,6 +321,13 @@ const BurracoStorage = {
         localStorage.setItem(utils.STORAGE_KEY, JSON.stringify(localState));
       }
 
+      return prettyJson;
+  },
+
+  saveState(state) {
+    try {
+      const prettyJson = this._persistLocalAndSerialize(state);
+
       // If PyWebView API is present, persist formatted JSON directly to statistiche_tornei.json
       if (typeof window !== 'undefined' && window.pywebview && window.pywebview.api && window.pywebview.api.save_tournament_data) {
         window.pywebview.api.save_tournament_data(prettyJson).catch(err => console.error('Python save error:', err));
@@ -331,6 +337,22 @@ const BurracoStorage = {
     } catch (e) {
       console.error('Errore salvataggio stato:', e);
       return null;
+    }
+  },
+
+  async flushState(state) {
+    try {
+      const prettyJson = this._persistLocalAndSerialize(state);
+      if (typeof window !== 'undefined' && window.pywebview && window.pywebview.api && window.pywebview.api.save_tournament_data) {
+        const res = await window.pywebview.api.save_tournament_data(prettyJson);
+        if (res && res.success === false) {
+          return { success: false, error: res.error || 'Errore salvataggio su disco' };
+        }
+      }
+      return { success: true };
+    } catch (e) {
+      console.error('Errore flush stato:', e);
+      return { success: false, error: e.message || String(e) };
     }
   },
 
