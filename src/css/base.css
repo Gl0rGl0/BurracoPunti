@@ -257,6 +257,101 @@ body {
   color: #FFFFFF;
 }
 
+.btn-header-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+  font-family: Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  font-style: italic;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  line-height: 1;
+}
+
+.btn-header-info:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+  border-color: #60A5FA;
+  color: #60A5FA;
+}
+
+.btn-header-info:active {
+  transform: scale(0.95);
+}
+
+.prizepool-info-summary {
+  background: #F8FAFC;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14.5px;
+}
+
+.prizepool-info-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.prizepool-info-total {
+  border-top: 1px solid var(--border-light);
+  padding-top: 8px;
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.prizepool-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prizepool-info-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: #FFFFFF;
+  font-size: 14.5px;
+}
+
+.prizepool-info-rank {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.prizepool-info-amount {
+  font-weight: 700;
+  color: var(--primary);
+  text-align: right;
+}
+
+.prizepool-info-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14.5px;
+  padding: 16px 8px;
+}
+
 /* ==========================================================================
    BUTTONS & CONTROLS
    ========================================================================== */

@@ -403,6 +403,7 @@ class BurracoApp {
     this.modalSelectEvening = document.getElementById('modal-select-evening');
     this.modalConfirmLoadEvening = document.getElementById('modal-confirm-load-evening');
     this.modalSaveCustomLocation = document.getElementById('modal-save-custom-location');
+    this.modalPrizepoolInfo = document.getElementById('modal-prizepool-info');
     this.modalFeedback = document.getElementById('modal-feedback');
     this.pendingLoadEveningKey = null;
 
@@ -429,6 +430,7 @@ class BurracoApp {
     this.pendingDeletePairId = null;
 
     this.toggleLottery = document.getElementById('setting-toggle-lottery') || document.getElementById('setting-lottery');
+    this.toggleAdvanced = document.getElementById('setting-toggle-advanced');
     this.togglePodium = document.getElementById('setting-toggle-podium') || document.getElementById('setting-podium');
     this.togglePrizepool = document.getElementById('setting-toggle-prizepool');
     this.toggleBye = document.getElementById('setting-toggle-bye');
@@ -455,6 +457,7 @@ class BurracoApp {
     this.btnOpenNewTournament = document.getElementById('btn-open-new-tournament');
 
     // Header action buttons
+    this.btnPrizepoolInfo = document.getElementById('btn-prizepool-info');
     this.btnPrint = document.getElementById('btn-print');
     this.btnOpenSettings = document.getElementById('btn-open-settings');
 
@@ -590,7 +593,23 @@ class BurracoApp {
     this.applySettingsVisibility();
   }
 
+  isAdvancedOptionsEnabled() {
+    try {
+      return localStorage.getItem('burraco_advanced_options') === 'true';
+    } catch {
+      return false;
+    }
+  }
+
   applySettingsVisibility() {
+    const showAdvanced = this.isAdvancedOptionsEnabled();
+    if (this.toggleAdvanced) {
+      this.toggleAdvanced.checked = showAdvanced;
+    }
+    document.querySelectorAll('[data-advanced-only="true"]').forEach(el => {
+      el.style.display = showAdvanced ? '' : 'none';
+    });
+
     if (this.btnLotteryToolbar) {
       const showExtraction = Boolean(this.state.settings && this.state.settings.showExtraction) && !this.state.registrationConfirmed;
       this.btnLotteryToolbar.style.display = showExtraction ? 'inline-flex' : 'none';
@@ -605,6 +624,53 @@ class BurracoApp {
         }
       }
     }
+  }
+
+  renderPrizepoolInfoModal() {
+    const summaryEl = document.getElementById('prizepool-info-summary');
+    const listEl = document.getElementById('prizepool-info-list');
+    if (!summaryEl || !listEl) return;
+
+    const validPairs = (this.state.pairs || []).filter(p => p.name && p.name.trim() !== '');
+    const pairsCount = validPairs.length;
+    const cfgPrize = (typeof window !== 'undefined' && window.BURRACO_CONFIG && window.BURRACO_CONFIG.prizepool) || {};
+    const fee = (this.state.settings && this.state.settings.entryFeePerPlayer !== undefined)
+      ? Number(this.state.settings.entryFeePerPlayer)
+      : (cfgPrize.entryFeePerPlayer !== undefined ? Number(cfgPrize.entryFeePerPlayer) : 2);
+    const pcts = (this.state.settings && this.state.settings.prizePercentages) || cfgPrize.percentages || [50, 30, 20, 0, 0];
+
+    const result = BurracoEngine.calculatePrizepool(pairsCount, fee, pcts);
+
+    summaryEl.innerHTML = `
+      <div class="prizepool-info-summary-row">
+        <span>Coppie iscritte</span>
+        <strong>${pairsCount} (${pairsCount * 2} giocatori)</strong>
+      </div>
+      <div class="prizepool-info-summary-row">
+        <span>Quota per giocatore</span>
+        <strong>${fee}€</strong>
+      </div>
+      <div class="prizepool-info-summary-row prizepool-info-total">
+        <span>Montepremi totale</span>
+        <span>${result.totalPot}€</span>
+      </div>
+    `;
+
+    const activePrizes = (result.prizes || []).filter(p => p.teamPrize > 0);
+    if (pairsCount === 0 || result.totalPot <= 0 || activePrizes.length === 0) {
+      listEl.innerHTML = `<div class="prizepool-info-empty">Nessun premio calcolato al momento. Aggiungi almeno una coppia e verifica quota e percentuali nelle Impostazioni.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = activePrizes.map(p => {
+      const pct = Number(pcts[p.rank - 1]) || 0;
+      return `
+        <div class="prizepool-info-item">
+          <span class="prizepool-info-rank">${p.rank}° Posto (${pct}%)</span>
+          <span class="prizepool-info-amount">${p.teamPrize}€ <small style="font-weight: 500; color: var(--text-muted)">(${p.singlePrize}€ a testa)</small></span>
+        </div>
+      `;
+    }).join('');
   }
 
   updatePrizePercentages(activeInput = null, shouldSave = true) {
@@ -652,7 +718,7 @@ class BurracoApp {
 
     if (this.prizePctBadge) {
       if (total === 100) {
-        this.prizePctBadge.textContent = 'Totale: 100% ✓';
+        this.prizePctBadge.textContent = '✓';
         this.prizePctBadge.style.background = '#ECFDF5';
         this.prizePctBadge.style.color = '#059669';
         this.prizePctBadge.style.borderColor = '#A7F3D0';
@@ -738,6 +804,7 @@ class BurracoApp {
 
     // Global Action Buttons
     this.btnPrint?.addEventListener('click', () => this.exportLeaderboardImage());
+    this.btnPrizepoolInfo?.addEventListener('click', () => this.openModal('modalPrizepoolInfo'));
     this.btnOpenSettings?.addEventListener('click', () => this.openModal('modalSettings'));
 
     // Search filters
@@ -922,6 +989,13 @@ class BurracoApp {
     const btnDrawSeq = document.getElementById('btn-run-sequential-lottery') || document.getElementById('btn-draw-sequential-lottery');
     btnDrawSeq?.addEventListener('click', () => this.runSequentialLottery());
 
+    this.toggleAdvanced?.addEventListener('change', (e) => {
+      try {
+        localStorage.setItem('burraco_advanced_options', e.target.checked ? 'true' : 'false');
+      } catch { /* ignore storage errors */ }
+      this.applySettingsVisibility();
+    });
+
     this.toggleLottery?.addEventListener('change', (e) => {
       this.state.settings.showExtraction = e.target.checked;
       this.applySettingsVisibility();
@@ -1038,6 +1112,8 @@ class BurracoApp {
     document.getElementById('btn-close-export-modal')?.addEventListener('click', () => this.closeModal('modalExportImage'));
     document.getElementById('close-confirm-clear-modal')?.addEventListener('click', () => this.closeModal('modalConfirmClear'));
     document.getElementById('btn-cancel-clear')?.addEventListener('click', () => this.closeModal('modalConfirmClear'));
+    document.getElementById('close-prizepool-info-modal')?.addEventListener('click', () => this.closeModal('modalPrizepoolInfo'));
+    document.getElementById('btn-close-prizepool-info')?.addEventListener('click', () => this.closeModal('modalPrizepoolInfo'));
 
     document.getElementById('close-confirm-load-evening-modal')?.addEventListener('click', () => {
       this.pendingLoadEveningKey = null;
@@ -2741,6 +2817,9 @@ class BurracoApp {
     }
     if (modalKey === 'modalSelectEvening') {
       this.renderEveningsList();
+    }
+    if (modalKey === 'modalPrizepoolInfo') {
+      this.renderPrizepoolInfoModal();
     }
     if (this[modalKey]) {
       this[modalKey].classList.add('active');

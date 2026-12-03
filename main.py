@@ -474,7 +474,8 @@ def main():
         ).start()
 
     app_icon = get_app_icon()
-    webview.start(debug=False, icon=app_icon, private_mode=False)
+    gui = "qt" if sys.platform.startswith("linux") else None
+    webview.start(gui=gui, debug=False, icon=app_icon, private_mode=False)
 
 if __name__ == "__main__":
     main()

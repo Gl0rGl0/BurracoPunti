@@ -614,7 +614,7 @@ if (!js.includes('if (this.roundVpCheckBanner) this.roundVpCheckBanner.style.dis
 console.log('- Reset banner e checkmark garantito quando non ci sono coppie (OK)');
 console.log('>>> TEST 14 SUPERATO CON SUCCESSO! Tabellone pulito all\'avvio e nessun falso allarme.');
 
-console.log('\n--- TEST 15: Verifica Avviso Avanzamento con Punteggi Errati (❌), Offline SW e Versione v1.4.6 ---');
+console.log('\n--- TEST 15: Verifica Avviso Avanzamento con Punteggi Errati (❌), Offline SW e Versione v1.4.7 ---');
 if (html.includes('id="setting-toggle-score-warning"')) {
   throw new Error('Test 15 fallito: toggle setting-toggle-score-warning deve essere rimosso da index.html!');
 }
@@ -622,19 +622,19 @@ if (!js.includes('confirmInvalidRoundsAndProceed') || !js.includes('Sono consape
   throw new Error('Test 15 fallito: conferma avanzamento con punteggi errati (Sono consapevole / Torna indietro) mancante in app.js!');
 }
 const testCfg = BurracoExcel._getConfig ? BurracoExcel._getConfig() : (BURRACO_CONFIG || {});
-if (testCfg.version !== '1.4.6') {
-  throw new Error(`Test 15 fallito: BURRACO_CONFIG.version deve essere 1.4.6, trovato ${testCfg.version}!`);
+if (testCfg.version !== '1.4.7') {
+  throw new Error(`Test 15 fallito: BURRACO_CONFIG.version deve essere 1.4.7, trovato ${testCfg.version}!`);
 }
 const swContent = fs.readFileSync(path.join(__dirname, 'src', 'sw.js'), 'utf8');
-if (!swContent.includes('burraco-cache-v1.4.6')) {
-  throw new Error('Test 15 fallito: CACHE_NAME in sw.js non aggiornato a v1.4.6!');
+if (!swContent.includes('burraco-cache-v1.4.7')) {
+  throw new Error('Test 15 fallito: CACHE_NAME in sw.js non aggiornato a v1.4.7!');
 }
 if (!swContent.includes('ignoreSearch: true')) {
   throw new Error('Test 15 fallito: sw.js non include ignoreSearch: true per la resilienza offline!');
 }
 const manifestContent = fs.readFileSync(path.join(__dirname, 'src', 'manifest.json'), 'utf8');
-if (!manifestContent.includes('"version": "1.4.6"')) {
-  throw new Error('Test 15 fallito: version in manifest.json non aggiornata a 1.4.6!');
+if (!manifestContent.includes('"version": "1.4.7"')) {
+  throw new Error('Test 15 fallito: version in manifest.json non aggiornata a 1.4.7!');
 }
 if (!html.includes('id="btn-share-image"')) {
   throw new Error('Test 15 fallito: pulsante id="btn-share-image" mancante in index.html!');
@@ -646,8 +646,8 @@ console.log('- Toggle setting-toggle-score-warning rimosso dalla UI delle impost
 console.log('- Controller app.js mostra ❌ e chiede conferma (Sono consapevole / Torna indietro) all\'avanzamento (OK)');
 console.log('- Supporto condivisione nativa e protezione iPad (btnShareImage / isIOS) verificato (OK)');
 console.log('- Service worker configurato con Cache-First e ignoreSearch: true per supporto offline totale (OK)');
-console.log('- Versione v1.4.6 sincronizzata tra config.js, manifest.json, sw.js e index.html (OK)');
-console.log('>>> TEST 15 SUPERATO CON SUCCESSO! Avviso configurabile, export iPad, offline PWA e versione 1.4.6 allineati al 100%.');
+console.log('- Versione v1.4.7 sincronizzata tra config.js, manifest.json, sw.js e index.html (OK)');
+console.log('>>> TEST 15 SUPERATO CON SUCCESSO! Avviso configurabile, export iPad, offline PWA e versione 1.4.7 allineati al 100%.');
 
 console.log('\n--- TEST 16: Verifica Ricerca Rapida Turno e Attivazione Automatica Riposo per Squadre Dispari ---');
 if (!html.includes('id="round-search-input"')) {
