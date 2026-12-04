@@ -148,15 +148,16 @@ const BurracoEngine = {
   /**
    * Calculate tournament prizepool and prize distribution for top pairs.
    * Total Pot = (valid pairs count) * 2 * (entry fee per player)
-   * Individual prizes are rounded to the nearest 0.5 euro, team prize is single * 2.
+   * Individual prizes are rounded to roundingStep (1€ default, or 0.5€), team prize is single * 2.
    * Any rounding remainder (when percentages sum to ~100%) is reconciled on 1st place.
    *
    * @param {number} validPairsCount - Number of participating pairs
    * @param {number} entryFeePerPlayer - Fee in Euro per individual player
    * @param {Array<number>} percentages - Array of percentage allocations for ranks 1..5
+   * @param {number} roundingStep - 1 for whole Euro (default), 0.5 for 50 cents
    * @returns {Object} { totalPot, prizes: Array<{ rank, teamPrize, singlePrize, text }> }
    */
-  calculatePrizepool(validPairsCount = 0, entryFeePerPlayer = 2, percentages = [50, 30, 20, 0, 0]) {
+  calculatePrizepool(validPairsCount = 0, entryFeePerPlayer = 2, percentages = [50, 30, 20, 0, 0], roundingStep = 1) {
     const fee = Number(entryFeePerPlayer) || 0;
     const count = Math.max(0, parseInt(validPairsCount, 10) || 0);
     const totalPot = count * 2 * fee;
@@ -171,6 +172,8 @@ const BurracoEngine = {
     const prizes = [];
     let allocatedTotal = 0;
 
+    const step = Number(roundingStep) === 0.5 ? 0.5 : 1;
+
     for (let pos = 0; pos < maxPositions; pos++) {
       const pct = Number(pcts[pos]) || 0;
       if (pct <= 0) {
@@ -179,7 +182,9 @@ const BurracoEngine = {
       }
 
       const rawTeamPrize = (totalPot * pct) / 100;
-      const singlePrize = Math.round((rawTeamPrize / 2) * 2) / 2;
+      const singlePrize = step === 0.5
+        ? Math.round((rawTeamPrize / 2) * 2) / 2
+        : Math.round(rawTeamPrize / 2);
       const teamPrize = singlePrize * 2;
 
       allocatedTotal += teamPrize;

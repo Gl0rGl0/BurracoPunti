@@ -8,7 +8,7 @@ const BURRACO_CONFIG = {
   // ==========================================
   // VERSIONAMENTO E RETE
   // ==========================================
-  version: "1.4.7",
+  version: "1.4.8",
   remoteUrl: "https://burracopunti.giust.workers.dev/",
 
   // ==========================================
@@ -45,6 +45,7 @@ const BURRACO_CONFIG = {
     showColumn: false,
     entryFeePerPlayer: 2,
     percentages: [50, 30, 20, 0, 0],
+    roundingStep: 1,
     columnHeader: "Premio (€)"
   },
 

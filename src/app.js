@@ -436,6 +436,7 @@ class BurracoApp {
     this.toggleBye = document.getElementById('setting-toggle-bye');
     this.thRoundBye = document.getElementById('th-round-bye');
     this.settingEntryFee = document.getElementById('setting-entry-fee');
+    this.settingPrizeRounding = document.getElementById('setting-prize-rounding');
     this.settingPrizePcts = [
       document.getElementById('setting-prize-pct-1'),
       document.getElementById('setting-prize-pct-2'),
@@ -572,6 +573,11 @@ class BurracoApp {
       : (cfgPrize.entryFeePerPlayer !== undefined ? cfgPrize.entryFeePerPlayer : 2);
     if (this.settingEntryFee) this.settingEntryFee.value = curFee;
 
+    const curRounding = (this.state.settings.prizeRoundingStep !== undefined)
+      ? Number(this.state.settings.prizeRoundingStep)
+      : (cfgPrize.roundingStep !== undefined ? Number(cfgPrize.roundingStep) : 1);
+    if (this.settingPrizeRounding) this.settingPrizeRounding.value = curRounding === 0.5 ? '0.5' : '1';
+
     const curPcts = this.state.settings.prizePercentages || cfgPrize.percentages || [50, 30, 20, 0, 0];
     this.settingPrizePcts?.forEach((inp, idx) => {
       if (inp) inp.value = (curPcts[idx] !== undefined && curPcts[idx] !== null) ? curPcts[idx] : 0;
@@ -638,17 +644,32 @@ class BurracoApp {
       ? Number(this.state.settings.entryFeePerPlayer)
       : (cfgPrize.entryFeePerPlayer !== undefined ? Number(cfgPrize.entryFeePerPlayer) : 2);
     const pcts = (this.state.settings && this.state.settings.prizePercentages) || cfgPrize.percentages || [50, 30, 20, 0, 0];
+    const roundingStep = (this.state.settings && this.state.settings.prizeRoundingStep !== undefined)
+      ? Number(this.state.settings.prizeRoundingStep)
+      : (cfgPrize.roundingStep !== undefined ? Number(cfgPrize.roundingStep) : 1);
 
-    const result = BurracoEngine.calculatePrizepool(pairsCount, fee, pcts);
+    const result = BurracoEngine.calculatePrizepool(pairsCount, fee, pcts, roundingStep);
+
+    const totalPlayers = pairsCount * 2;
+    const paidQuotes = validPairs.reduce((sum, p) => sum + (p.paid1 ? 1 : 0) + (p.paid2 ? 1 : 0), 0);
+    const collectedPot = paidQuotes * fee;
+    const missingQuotes = Math.max(0, totalPlayers - paidQuotes);
+    const collectedNote = pairsCount === 0
+      ? ''
+      : (missingQuotes === 0 ? ' (tutte pagate)' : ` (mancano ${missingQuotes})`);
 
     summaryEl.innerHTML = `
       <div class="prizepool-info-summary-row">
         <span>Coppie iscritte</span>
-        <strong>${pairsCount} (${pairsCount * 2} giocatori)</strong>
+        <strong>${pairsCount} (${totalPlayers} giocatori)</strong>
       </div>
       <div class="prizepool-info-summary-row">
         <span>Quota per giocatore</span>
         <strong>${fee}€</strong>
+      </div>
+      <div class="prizepool-info-summary-row">
+        <span>Incassato</span>
+        <strong>${collectedPot}€ / ${result.totalPot}€<span style="font-weight:500; color:var(--text-muted);">${collectedNote}</span></strong>
       </div>
       <div class="prizepool-info-summary-row prizepool-info-total">
         <span>Montepremi totale</span>
@@ -1022,6 +1043,11 @@ class BurracoApp {
     });
 
     this.settingEntryFee?.addEventListener('input', () => this.updatePrizePercentages());
+    this.settingPrizeRounding?.addEventListener('change', (e) => {
+      this.state.settings.prizeRoundingStep = parseFloat(e.target.value) === 0.5 ? 0.5 : 1;
+      this.saveState();
+      this.renderMasterTable();
+    });
     this.settingPrizePcts?.forEach(inp => {
       inp?.addEventListener('input', () => this.updatePrizePercentages(inp));
       inp?.addEventListener('blur', () => {
@@ -1697,12 +1723,22 @@ class BurracoApp {
       id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
       lotNumber: null,
       name: '',
+      paid1: false,
+      paid2: false,
       scores: Array.from({ length: this.state.roundsCount }, () => ({ mp: null, vp: null }))
     };
 
     this.state.pairs.push(newPair);
     this.saveState();
     this.renderInitialTable(newPair.id);
+  }
+
+  getPairPlayerLabels(name) {
+    const parts = String(name || '').split(/\s*[-+]\s*/).map(s => s.trim()).filter(Boolean);
+    return [
+      parts[0] || 'Giocatore 1',
+      parts[1] || 'Giocatore 2'
+    ];
   }
 
   renderInitialTable(focusPairId = null) {
@@ -1734,7 +1770,7 @@ class BurracoApp {
     if (this.state.pairs.length === 0) {
       const emptyRow = document.createElement('tr');
       emptyRow.innerHTML = `
-        <td colspan="4" style="text-align:center; padding:32px 20px; color:var(--text-muted);">
+        <td colspan="5" style="text-align:center; padding:32px 20px; color:var(--text-muted);">
           <div style="font-size:16px; font-weight:600; margin-bottom:6px; color:var(--text-main);">Nessuna coppia ancora inserita</div>
           <p style="font-size:14.5px; margin:0;">Clicca su <strong>➕ Aggiungi Coppia</strong> qui sotto per inserire i partecipanti.</p>
         </td>
@@ -1754,6 +1790,9 @@ class BurracoApp {
       tr.dataset.pairId = pair.id;
 
       const lotVal = (pair.lotNumber !== null && pair.lotNumber !== undefined) ? pair.lotNumber : '';
+      const [p1Label, p2Label] = this.getPairPlayerLabels(pair.name);
+      const paid1 = !!pair.paid1;
+      const paid2 = !!pair.paid2;
 
       tr.innerHTML = `
         <td style="text-align:center; font-weight:700; color:var(--text-muted); font-size:15px; width:55px;">
@@ -1765,6 +1804,22 @@ class BurracoApp {
                  value="${BurracoUtils.escapeHtml(pair.name)}" 
                  placeholder="Nome Giocatori (es. Pietro - Paolo)"
                  style="width:100%; font-size:16px; font-weight:600; padding:8px 12px;">
+        </td>
+        <td style="text-align:center; width:120px;">
+          <div class="pair-paid-group">
+            <button type="button" class="btn-paid-toggle ${paid1 ? 'paid' : ''}"
+                    data-pair-id="${pair.id}" data-player-idx="1"
+                    aria-pressed="${paid1}"
+                    title="${BurracoUtils.escapeHtml(p1Label)}: ${paid1 ? 'Quota pagata' : 'Quota da pagare'}">
+              ${paid1 ? '✓' : '€'}
+            </button>
+            <button type="button" class="btn-paid-toggle ${paid2 ? 'paid' : ''}"
+                    data-pair-id="${pair.id}" data-player-idx="2"
+                    aria-pressed="${paid2}"
+                    title="${BurracoUtils.escapeHtml(p2Label)}: ${paid2 ? 'Quota pagata' : 'Quota da pagare'}">
+              ${paid2 ? '✓' : '€'}
+            </button>
+          </div>
         </td>
         <td style="text-align:center; width:150px;">
           <input type="number" inputmode="numeric" min="1" max="999" class="form-control tabular-nums initial-lot-input" 
@@ -1789,6 +1844,29 @@ class BurracoApp {
       }
 
       this.initialTableBody.appendChild(tr);
+    });
+
+    // Payment toggle listeners (remain editable even after registration confirmation)
+    this.initialTableBody.querySelectorAll('.btn-paid-toggle').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const button = e.currentTarget;
+        const pairId = button.dataset.pairId;
+        const playerIdx = button.dataset.playerIdx;
+        const pair = this.state.pairs.find(p => p.id === pairId);
+        if (!pair) return;
+
+        const key = playerIdx === '1' ? 'paid1' : 'paid2';
+        pair[key] = !pair[key];
+        const isPaid = !!pair[key];
+        const labels = this.getPairPlayerLabels(pair.name);
+        const label = playerIdx === '1' ? labels[0] : labels[1];
+
+        button.classList.toggle('paid', isPaid);
+        button.setAttribute('aria-pressed', String(isPaid));
+        button.textContent = isPaid ? '✓' : '€';
+        button.title = `${label}: ${isPaid ? 'Quota pagata' : 'Quota da pagare'}`;
+        this.saveState();
+      });
     });
 
     // Input listeners for pair name
@@ -1979,9 +2057,12 @@ class BurracoApp {
       ? this.state.settings.entryFeePerPlayer
       : (cfgPrize.entryFeePerPlayer !== undefined ? cfgPrize.entryFeePerPlayer : 2);
     const pcts = this.state.settings.prizePercentages || cfgPrize.percentages || [50, 30, 20, 0, 0];
+    const roundingStep = (this.state.settings.prizeRoundingStep !== undefined)
+      ? Number(this.state.settings.prizeRoundingStep)
+      : (cfgPrize.roundingStep !== undefined ? Number(cfgPrize.roundingStep) : 1);
 
     const prizepoolResult = showPrizepool
-      ? BurracoEngine.calculatePrizepool(ranked.length, fee, pcts)
+      ? BurracoEngine.calculatePrizepool(ranked.length, fee, pcts, roundingStep)
       : null;
 
     const prizeMap = {};

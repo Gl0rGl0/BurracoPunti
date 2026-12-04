@@ -397,3 +397,51 @@
   max-width: 90%;
   zoom: var(--app-zoom, 1);
 }
+
+/* ==========================================================================
+   PAIR PAYMENT TOGGLES (QUOTE G1 / G2)
+   ========================================================================== */
+.pair-paid-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-paid-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1.5px solid #CBD5E1;
+  background-color: #F8FAFC;
+  color: #64748B;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.btn-paid-toggle:hover {
+  border-color: #94A3B8;
+  background-color: #F1F5F9;
+}
+
+.btn-paid-toggle:active {
+  transform: scale(0.95);
+}
+
+.btn-paid-toggle.paid {
+  border-color: #16A34A;
+  background-color: #DCFCE7;
+  color: #15803D;
+}
+
+.btn-paid-toggle.paid:hover {
+  background-color: #BBF7D0;
+}

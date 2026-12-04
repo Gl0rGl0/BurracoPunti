@@ -241,20 +241,26 @@ if (res10.prizes[2].teamPrize !== 8 || res10.prizes[2].singlePrize !== 4) throw 
 if (res10.prizes[0].text !== '20€ (10€)') throw new Error(`Test 7 testo errato: ${res10.prizes[0].text}`);
 console.log(`- 10 coppie (40€): 1°=${res10.prizes[0].text}, 2°=${res10.prizes[1].text}, 3°=${res10.prizes[2].text} (OK)`);
 
-// Caso con arrotondamenti a 0.5€ per singolo: 9 coppie (18 giocatori x 2€ = 36€) con quote 50, 30, 20
+// Caso con arrotondamenti all'euro intero per singolo: 9 coppie (18 giocatori x 2€ = 36€) con quote 50, 30, 20
 // 50% = 18€ (singolo 9€)
-// 30% = 10.8€ -> singolo 5.4€ arrotondato a 0.5€ = 5.5€ -> coppia 11€
-// 20% = 7.2€ -> singolo 3.6€ arrotondato a 0.5€ = 3.5€ -> coppia 7€
+// 30% = 10.8€ -> singolo 5.4€ arrotondato all'euro = 5€ -> coppia 10€
+// 20% = 7.2€ -> singolo 3.6€ arrotondato all'euro = 4€ -> coppia 8€
 const res9 = BurracoEngine.calculatePrizepool(9, 2, [50, 30, 20, 0, 0]);
 if (res9.totalPot !== 36) throw new Error('Test 7 fallito montepremi 9 coppie');
 if (res9.prizes[0].teamPrize !== 18 || res9.prizes[0].singlePrize !== 9) throw new Error('Test 7 fallito 9 coppie 1° premio');
-if (res9.prizes[1].teamPrize !== 11 || res9.prizes[1].singlePrize !== 5.5) throw new Error('Test 7 fallito 9 coppie 2° premio');
-if (res9.prizes[2].teamPrize !== 7 || res9.prizes[2].singlePrize !== 3.5) throw new Error('Test 7 fallito 9 coppie 3° premio');
-if (res9.prizes[1].text !== '11€ (5.5€)') throw new Error(`Test 7 testo errato 9 coppie 2° premio: ${res9.prizes[1].text}`);
-if (res9.prizes[2].text !== '7€ (3.5€)') throw new Error(`Test 7 testo errato 9 coppie 3° premio: ${res9.prizes[2].text}`);
+if (res9.prizes[1].teamPrize !== 10 || res9.prizes[1].singlePrize !== 5) throw new Error('Test 7 fallito 9 coppie 2° premio');
+if (res9.prizes[2].teamPrize !== 8 || res9.prizes[2].singlePrize !== 4) throw new Error('Test 7 fallito 9 coppie 3° premio');
+if (res9.prizes[1].text !== '10€ (5€)') throw new Error(`Test 7 testo errato 9 coppie 2° premio: ${res9.prizes[1].text}`);
+if (res9.prizes[2].text !== '8€ (4€)') throw new Error(`Test 7 testo errato 9 coppie 3° premio: ${res9.prizes[2].text}`);
 const sum9 = res9.prizes.reduce((s, p) => s + p.teamPrize, 0);
 if (sum9 !== 36) throw new Error(`Test 7 somma 9 coppie errata: ${sum9} !== 36`);
-console.log(`- 9 coppie (36€ con quote mezze): 1°=${res9.prizes[0].text}, 2°=${res9.prizes[1].text}, 3°=${res9.prizes[2].text}, Totale=${sum9}€ (OK)`);
+console.log(`- 9 coppie (36€ senza monete da 0.50€): 1°=${res9.prizes[0].text}, 2°=${res9.prizes[1].text}, 3°=${res9.prizes[2].text}, Totale=${sum9}€ (OK)`);
+
+// Caso opzionale arrotondamento ai 0.50€ (impostazione avanzata roundingStep = 0.5)
+const res9Half = BurracoEngine.calculatePrizepool(9, 2, [50, 30, 20, 0, 0], 0.5);
+if (res9Half.prizes[1].teamPrize !== 11 || res9Half.prizes[1].singlePrize !== 5.5) throw new Error('Test 7 fallito 9 coppie 0.50€ 2° premio');
+if (res9Half.prizes[2].teamPrize !== 7 || res9Half.prizes[2].singlePrize !== 3.5) throw new Error('Test 7 fallito 9 coppie 0.50€ 3° premio');
+console.log(`- 9 coppie (36€ con roundingStep=0.5): 1°=${res9Half.prizes[0].text}, 2°=${res9Half.prizes[1].text}, 3°=${res9Half.prizes[2].text} (OK)`);
 
 // Caso con arrotondamenti e riassorbimento scarto: 7 coppie (14 giocatori x 2€ = 28€)
 const res7 = BurracoEngine.calculatePrizepool(7, 2, [50, 30, 20, 0, 0]);
@@ -272,7 +278,7 @@ console.log(`- 15 coppie (60€ con 4 premiati): 4°=${res15.prizes[3].text} (OK
 const res0 = BurracoEngine.calculatePrizepool(0, 2);
 if (res0.totalPot !== 0 || res0.prizes.length !== 0) throw new Error('Test 7 fallito su 0 coppie');
 
-console.log('>>> TEST 7 SUPERATO CON SUCCESSO! Logica montepremi, arrotondamento a 0.5€ e pareggio verificati.');
+console.log('>>> TEST 7 SUPERATO CON SUCCESSO! Logica montepremi, arrotondamento all\'euro intero e pareggio verificati.');
 
 console.log('\n--- TEST 8: Verifica Validazione Serate (checked flag, null check) e Merge Backup (BurracoStorage) ---');
 
@@ -614,7 +620,7 @@ if (!js.includes('if (this.roundVpCheckBanner) this.roundVpCheckBanner.style.dis
 console.log('- Reset banner e checkmark garantito quando non ci sono coppie (OK)');
 console.log('>>> TEST 14 SUPERATO CON SUCCESSO! Tabellone pulito all\'avvio e nessun falso allarme.');
 
-console.log('\n--- TEST 15: Verifica Avviso Avanzamento con Punteggi Errati (❌), Offline SW e Versione v1.4.7 ---');
+console.log('\n--- TEST 15: Verifica Avviso Avanzamento con Punteggi Errati (❌), Offline SW e Versione v1.4.8 ---');
 if (html.includes('id="setting-toggle-score-warning"')) {
   throw new Error('Test 15 fallito: toggle setting-toggle-score-warning deve essere rimosso da index.html!');
 }
@@ -622,19 +628,19 @@ if (!js.includes('confirmInvalidRoundsAndProceed') || !js.includes('Sono consape
   throw new Error('Test 15 fallito: conferma avanzamento con punteggi errati (Sono consapevole / Torna indietro) mancante in app.js!');
 }
 const testCfg = BurracoExcel._getConfig ? BurracoExcel._getConfig() : (BURRACO_CONFIG || {});
-if (testCfg.version !== '1.4.7') {
-  throw new Error(`Test 15 fallito: BURRACO_CONFIG.version deve essere 1.4.7, trovato ${testCfg.version}!`);
+if (testCfg.version !== '1.4.8') {
+  throw new Error(`Test 15 fallito: BURRACO_CONFIG.version deve essere 1.4.8, trovato ${testCfg.version}!`);
 }
 const swContent = fs.readFileSync(path.join(__dirname, 'src', 'sw.js'), 'utf8');
-if (!swContent.includes('burraco-cache-v1.4.7')) {
-  throw new Error('Test 15 fallito: CACHE_NAME in sw.js non aggiornato a v1.4.7!');
+if (!swContent.includes('burraco-cache-v1.4.8')) {
+  throw new Error('Test 15 fallito: CACHE_NAME in sw.js non aggiornato a v1.4.8!');
 }
 if (!swContent.includes('ignoreSearch: true')) {
   throw new Error('Test 15 fallito: sw.js non include ignoreSearch: true per la resilienza offline!');
 }
 const manifestContent = fs.readFileSync(path.join(__dirname, 'src', 'manifest.json'), 'utf8');
-if (!manifestContent.includes('"version": "1.4.7"')) {
-  throw new Error('Test 15 fallito: version in manifest.json non aggiornata a 1.4.7!');
+if (!manifestContent.includes('"version": "1.4.8"')) {
+  throw new Error('Test 15 fallito: version in manifest.json non aggiornata a 1.4.8!');
 }
 if (!html.includes('id="btn-share-image"')) {
   throw new Error('Test 15 fallito: pulsante id="btn-share-image" mancante in index.html!');
@@ -646,8 +652,8 @@ console.log('- Toggle setting-toggle-score-warning rimosso dalla UI delle impost
 console.log('- Controller app.js mostra ❌ e chiede conferma (Sono consapevole / Torna indietro) all\'avanzamento (OK)');
 console.log('- Supporto condivisione nativa e protezione iPad (btnShareImage / isIOS) verificato (OK)');
 console.log('- Service worker configurato con Cache-First e ignoreSearch: true per supporto offline totale (OK)');
-console.log('- Versione v1.4.7 sincronizzata tra config.js, manifest.json, sw.js e index.html (OK)');
-console.log('>>> TEST 15 SUPERATO CON SUCCESSO! Avviso configurabile, export iPad, offline PWA e versione 1.4.7 allineati al 100%.');
+console.log('- Versione v1.4.8 sincronizzata tra config.js, manifest.json, sw.js e index.html (OK)');
+console.log('>>> TEST 15 SUPERATO CON SUCCESSO! Avviso configurabile, export iPad, offline PWA e versione 1.4.8 allineati al 100%.');
 
 console.log('\n--- TEST 16: Verifica Ricerca Rapida Turno e Attivazione Automatica Riposo per Squadre Dispari ---');
 if (!html.includes('id="round-search-input"')) {

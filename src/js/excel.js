@@ -53,13 +53,16 @@ const BurracoExcel = {
         const pcts = (state.settings && state.settings.prizePercentages)
           ? state.settings.prizePercentages
           : (cfgPrize.percentages || [50, 30, 20, 0, 0]);
+        const roundingStep = (state.settings && state.settings.prizeRoundingStep !== undefined)
+          ? state.settings.prizeRoundingStep
+          : (cfgPrize.roundingStep !== undefined ? cfgPrize.roundingStep : 1);
 
         const engine = (typeof window !== 'undefined' && window.BurracoEngine)
           ? window.BurracoEngine
           : (typeof require !== 'undefined' ? require('./engine') : null);
 
         if (engine && engine.calculatePrizepool) {
-          const res = engine.calculatePrizepool(rankedPairs.length, fee, pcts);
+          const res = engine.calculatePrizepool(rankedPairs.length, fee, pcts, roundingStep);
           if (res && res.prizes) {
             res.prizes.forEach(p => {
               prizeMap[p.rank] = p.text;

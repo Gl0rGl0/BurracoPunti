@@ -236,11 +236,14 @@ const BurracoStorage = {
       ? Number(settings.entryFeePerPlayer)
       : (cfgPrize.entryFeePerPlayer !== undefined ? Number(cfgPrize.entryFeePerPlayer) : 2);
     const pcts = (settings && settings.prizePercentages) || cfgPrize.percentages || [50, 30, 20, 0, 0];
+    const roundingStep = (settings && settings.prizeRoundingStep !== undefined)
+      ? settings.prizeRoundingStep
+      : (cfgPrize.roundingStep !== undefined ? cfgPrize.roundingStep : 1);
 
     const rCount = roundsCount || (utils && utils.DEFAULT_ROUNDS) || 4;
     const ranked = engine.getRankedPairs(pairs, rCount);
     const validCount = ranked.length;
-    const prizepool = engine.calculatePrizepool(validCount, fee, pcts);
+    const prizepool = engine.calculatePrizepool(validCount, fee, pcts, roundingStep);
 
     const prizeByRank = {};
     if (prizepool && Array.isArray(prizepool.prizes)) {
@@ -262,6 +265,8 @@ const BurracoStorage = {
         id: p.id,
         lotNumber: p.lotNumber,
         name: p.name,
+        paid1: !!p.paid1,
+        paid2: !!p.paid2,
         rank: stats ? stats.rank : null,
         prize: stats ? stats.prize : 0,
         scores: p.scores
