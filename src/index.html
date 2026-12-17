@@ -139,6 +139,7 @@
               <span
                 class="badge"
                 id="badge-giornata"
+                title="Clicca per modificare la data della serata"
                 style="
                   background: rgba(59, 130, 246, 0.15);
                   color: #60a5fa;
@@ -147,6 +148,7 @@
                   border-radius: 6px;
                   font-size: 13px;
                   font-weight: 600;
+                  cursor: pointer;
                 "
                 >04/09/26</span
               >
@@ -1151,7 +1153,7 @@
               "
               title="Online (connesso)"
             ></span>
-            Versione <span id="app-version-text">v1.4.8</span>
+            Versione <span id="app-version-text">v1.4.9</span>
             <span
               id="settings-network-status"
               style="font-size: 11.5px; margin-left: 2px"
@@ -1701,6 +1703,47 @@
             <span class="btn-icon">📁</span> Scegli Posizione e Salva
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal 12a: Modifica Data Serata -->
+    <div class="modal-backdrop" id="modal-edit-date">
+      <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+          <h3>📅 Modifica Data Serata</h3>
+          <button class="modal-close" id="close-edit-date-modal">
+            &times;
+          </button>
+        </div>
+        <form id="form-edit-date">
+          <div class="modal-body" style="padding: 20px">
+            <div class="form-group" style="margin-bottom: 0">
+              <label for="input-edit-date">Data del torneo</label>
+              <input
+                type="date"
+                id="input-edit-date"
+                class="form-control"
+                required
+              />
+              <small class="form-hint"
+                >Aggiorna la data usata per la serata</small
+              >
+            </div>
+          </div>
+          <div
+            class="modal-footer"
+            style="display: flex; justify-content: flex-end; gap: 8px"
+          >
+            <button
+              type="button"
+              class="btn btn-secondary"
+              id="btn-cancel-edit-date"
+            >
+              Annulla
+            </button>
+            <button type="submit" class="btn btn-primary">Salva Data</button>
+          </div>
+        </form>
       </div>
     </div>
 

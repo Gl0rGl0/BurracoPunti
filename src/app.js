@@ -403,6 +403,8 @@ class BurracoApp {
     this.modalSelectEvening = document.getElementById('modal-select-evening');
     this.modalConfirmLoadEvening = document.getElementById('modal-confirm-load-evening');
     this.modalSaveCustomLocation = document.getElementById('modal-save-custom-location');
+    this.modalEditDate = document.getElementById('modal-edit-date');
+    this.inputEditDate = document.getElementById('input-edit-date');
     this.modalPrizepoolInfo = document.getElementById('modal-prizepool-info');
     this.modalFeedback = document.getElementById('modal-feedback');
     this.pendingLoadEveningKey = null;
@@ -826,6 +828,7 @@ class BurracoApp {
     // Global Action Buttons
     this.btnPrint?.addEventListener('click', () => this.exportLeaderboardImage());
     this.btnPrizepoolInfo?.addEventListener('click', () => this.openModal('modalPrizepoolInfo'));
+    this.badgeGiornata?.addEventListener('click', () => this.openModal('modalEditDate'));
     this.btnOpenSettings?.addEventListener('click', () => this.openModal('modalSettings'));
 
     // Search filters
@@ -1140,6 +1143,14 @@ class BurracoApp {
     document.getElementById('btn-cancel-clear')?.addEventListener('click', () => this.closeModal('modalConfirmClear'));
     document.getElementById('close-prizepool-info-modal')?.addEventListener('click', () => this.closeModal('modalPrizepoolInfo'));
     document.getElementById('btn-close-prizepool-info')?.addEventListener('click', () => this.closeModal('modalPrizepoolInfo'));
+    document.getElementById('close-edit-date-modal')?.addEventListener('click', () => this.closeModal('modalEditDate'));
+    document.getElementById('btn-cancel-edit-date')?.addEventListener('click', () => this.closeModal('modalEditDate'));
+    document.getElementById('form-edit-date')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (this.inputEditDate && this.inputEditDate.value) {
+        this.changeEveningDate(this.inputEditDate.value);
+      }
+    });
 
     document.getElementById('close-confirm-load-evening-modal')?.addEventListener('click', () => {
       this.pendingLoadEveningKey = null;
@@ -2859,6 +2870,49 @@ class BurracoApp {
   // ==========================================
   // MODAL HELPERS
   // ==========================================
+  changeEveningDate(isoDate) {
+    const match = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return;
+
+    const yy = match[1].slice(-2);
+    const mm = match[2];
+    const dd = match[3];
+    const newKey = `serata_${dd}${mm}${yy}`;
+    const oldKey = this.state.currentGiornataKey;
+
+    if (newKey === oldKey) {
+      this.closeModal('modalEditDate');
+      return;
+    }
+
+    if (this.state.allGiornate && this.state.allGiornate[newKey]) {
+      this.closeModal('modalEditDate');
+      this.showFeedbackModal({
+        title: 'Data già presente',
+        message: `Esiste già una serata salvata per il ${dd}/${mm}/20${yy}. Scegli un'altra data o caricala da Impostazioni → Seleziona Serata.`,
+        icon: '⚠️'
+      });
+      return;
+    }
+
+    if (!this.state.allGiornate) {
+      this.state.allGiornate = {};
+    }
+    const existingData = (oldKey && this.state.allGiornate[oldKey])
+      ? this.state.allGiornate[oldKey]
+      : { roundsCount: this.state.roundsCount, pairs: this.state.pairs };
+
+    this.state.allGiornate[newKey] = existingData;
+    if (oldKey && oldKey !== newKey) {
+      delete this.state.allGiornate[oldKey];
+    }
+    this.state.currentGiornataKey = newKey;
+
+    this.saveState();
+    this.render();
+    this.closeModal('modalEditDate');
+  }
+
   openModal(modalKey) {
     if (modalKey === 'modalSettings') {
       this.syncSettingsUI();
@@ -2901,6 +2955,18 @@ class BurracoApp {
     }
     if (modalKey === 'modalPrizepoolInfo') {
       this.renderPrizepoolInfoModal();
+    }
+    if (modalKey === 'modalEditDate' && this.inputEditDate) {
+      const m = (this.state.currentGiornataKey || '').match(/^serata_(\d{2})(\d{2})(\d{2})/);
+      if (m) {
+        this.inputEditDate.value = `20${m[3]}-${m[2]}-${m[1]}`;
+      } else {
+        const d = new Date();
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        this.inputEditDate.value = `${yyyy}-${mm}-${dd}`;
+      }
     }
     if (this[modalKey]) {
       this[modalKey].classList.add('active');
