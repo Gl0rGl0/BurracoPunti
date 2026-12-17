@@ -6,7 +6,34 @@ import base64
 import shutil
 import threading
 import time
+from collections import deque
 import webview
+
+_LOG_BUFFER = deque(maxlen=250)
+_LOG_LOCK = threading.Lock()
+
+
+class _LogTee:
+    def __init__(self, original, level):
+        self._original = original
+        self._level = level
+
+    def write(self, msg):
+        if self._original:
+            self._original.write(msg)
+        text = msg.strip()
+        if text:
+            ts = time.strftime("%H:%M:%S")
+            with _LOG_LOCK:
+                _LOG_BUFFER.append(f"[{ts}] [PY/{self._level}] {text}")
+
+    def flush(self):
+        if self._original:
+            self._original.flush()
+
+
+sys.stdout = _LogTee(sys.stdout, "INFO")
+sys.stderr = _LogTee(sys.stderr, "ERR")
 
 def get_resource_path(relative_path):
     """ Get absolute path to resource, works for dev and for PyInstaller """
@@ -107,6 +134,11 @@ class BurracoApi:
         self.filename = get_stats_filename()
         self.save_path = os.path.join(self.save_dir, self.filename)
         self._save_lock = threading.Lock()
+
+    def get_logs(self):
+        """ Return captured Python stdout/stderr logs """
+        with _LOG_LOCK:
+            return list(_LOG_BUFFER)
 
     def save_tournament_data(self, json_data):
         """ Auto-save tournament state to local JSON file in user Documents directory """

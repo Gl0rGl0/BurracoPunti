@@ -3,6 +3,40 @@
  * UI Controller & Reactive View Manager
  */
 
+(function initDevLogCapture() {
+  if (typeof window === 'undefined' || window.__burracoLogs) return;
+  const logs = [];
+  window.__burracoLogs = logs;
+  const pushLog = (level, args) => {
+    const d = new Date();
+    const ts = [d.getHours(), d.getMinutes(), d.getSeconds()]
+      .map(n => String(n).padStart(2, '0')).join(':');
+    const text = Array.from(args).map(a => {
+      if (a instanceof Error) return a.stack || a.message;
+      if (typeof a === 'object' && a !== null) {
+        try { return JSON.stringify(a); } catch { return String(a); }
+      }
+      return String(a);
+    }).join(' ');
+    logs.push(`[${ts}] [JS/${level}] ${text}`);
+    if (logs.length > 300) logs.shift();
+  };
+  ['log', 'info', 'warn', 'error'].forEach((method) => {
+    const orig = console[method];
+    const level = method === 'warn' ? 'WARN' : (method === 'error' ? 'ERR' : 'INFO');
+    console[method] = function (...args) {
+      pushLog(level, args);
+      if (orig) return orig.apply(console, args);
+    };
+  });
+  window.addEventListener('error', (e) => {
+    pushLog('ERR', [e.message || 'Uncaught error', e.filename ? `${e.filename}:${e.lineno}` : '']);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    pushLog('ERR', ['Unhandled promise rejection:', e.reason]);
+  });
+})();
+
 class BurracoApp {
   constructor() {
     this.state = BurracoStorage.loadState();
@@ -406,6 +440,7 @@ class BurracoApp {
     this.modalEditDate = document.getElementById('modal-edit-date');
     this.inputEditDate = document.getElementById('input-edit-date');
     this.modalPrizepoolInfo = document.getElementById('modal-prizepool-info');
+    this.modalDevLogs = document.getElementById('modal-dev-logs');
     this.modalFeedback = document.getElementById('modal-feedback');
     this.pendingLoadEveningKey = null;
 
@@ -1048,6 +1083,7 @@ class BurracoApp {
     this.settingEntryFee?.addEventListener('input', () => this.updatePrizePercentages());
     this.settingPrizeRounding?.addEventListener('change', (e) => {
       this.state.settings.prizeRoundingStep = parseFloat(e.target.value) === 0.5 ? 0.5 : 1;
+      console.info(`Impostazione arrotondamento premi: ${this.state.settings.prizeRoundingStep}€`);
       this.saveState();
       this.renderMasterTable();
     });
@@ -1143,6 +1179,20 @@ class BurracoApp {
     document.getElementById('btn-cancel-clear')?.addEventListener('click', () => this.closeModal('modalConfirmClear'));
     document.getElementById('close-prizepool-info-modal')?.addEventListener('click', () => this.closeModal('modalPrizepoolInfo'));
     document.getElementById('btn-close-prizepool-info')?.addEventListener('click', () => this.closeModal('modalPrizepoolInfo'));
+    document.getElementById('btn-dev-logs-easter-egg')?.addEventListener('click', () => this.openModal('modalDevLogs'));
+    document.getElementById('close-dev-logs-modal')?.addEventListener('click', () => this.closeModal('modalDevLogs'));
+    document.getElementById('btn-close-dev-logs')?.addEventListener('click', () => this.closeModal('modalDevLogs'));
+    document.getElementById('btn-refresh-dev-logs')?.addEventListener('click', () => this.renderDevLogsModal());
+    document.getElementById('btn-clear-dev-logs')?.addEventListener('click', () => {
+      if (window.__burracoLogs) window.__burracoLogs.length = 0;
+      this.renderDevLogsModal();
+    });
+    document.getElementById('btn-copy-dev-logs')?.addEventListener('click', async () => {
+      const out = document.getElementById('dev-logs-output');
+      if (out && navigator.clipboard) {
+        try { await navigator.clipboard.writeText(out.textContent || ''); } catch { /* ignore */ }
+      }
+    });
     document.getElementById('close-edit-date-modal')?.addEventListener('click', () => this.closeModal('modalEditDate'));
     document.getElementById('btn-cancel-edit-date')?.addEventListener('click', () => this.closeModal('modalEditDate'));
     document.getElementById('form-edit-date')?.addEventListener('submit', (e) => {
@@ -1278,6 +1328,7 @@ class BurracoApp {
         return;
       }
       this.confirmInvalidRoundsAndProceed(rIdx, () => {
+        console.info(`Cambio scheda -> Turno ${rIdx + 1}`);
         this.state.activeRoundIndex = rIdx;
         this.state.highestRoundReached = Math.max(this.getHighestRoundReached(), rIdx);
         this.state.currentTab = 'round';
@@ -1614,6 +1665,7 @@ class BurracoApp {
       this.state.pairs.sort((a, b) => a.lotNumber - b.lotNumber);
 
       this.state.registrationConfirmed = true;
+      console.info(`Iscrizioni confermate (${this.state.pairs.length} coppie)`);
       this.saveState();
       this.render();
 
@@ -1740,6 +1792,7 @@ class BurracoApp {
     };
 
     this.state.pairs.push(newPair);
+    console.info('Aggiunta nuova riga coppia');
     this.saveState();
     this.renderInitialTable(newPair.id);
   }
@@ -1876,6 +1929,7 @@ class BurracoApp {
         button.setAttribute('aria-pressed', String(isPaid));
         button.textContent = isPaid ? '✓' : '€';
         button.title = `${label}: ${isPaid ? 'Quota pagata' : 'Quota da pagare'}`;
+        console.info(`Quota (${pair.name || pairId}) - ${label}: ${isPaid ? 'pagata' : 'da pagare'}`);
         this.saveState();
       });
     });
@@ -2709,6 +2763,7 @@ class BurracoApp {
       confirmClass: 'btn-primary',
       onConfirm: () => {
         BurracoEngine.assignRandomLots(this.state.pairs);
+        console.info(`Sorteggio casuale eseguito (${this.state.pairs.length} coppie)`);
         this.saveState();
         this.render();
         this.closeModal('modalLottery');
@@ -2747,6 +2802,7 @@ class BurracoApp {
   // EXCEL & PRINT
   // ==========================================
   exportExcel() {
+    console.info('Esportazione Excel avviata');
     BurracoExcel.exportToExcel(this.state, this.getRankedPairs(), (res) => {
       if (res && res.success) {
         if (res.path) {
@@ -2796,6 +2852,7 @@ class BurracoApp {
       return;
     }
 
+    console.info('Esportazione immagine classifica avviata');
     BurracoExcel.exportLeaderboardImage(this.state, this.getRankedPairs(), (res) => {
       if (res && res.success) {
         this.showExportImageModal(res);
@@ -2860,6 +2917,7 @@ class BurracoApp {
   // ==========================================
   startNewEvening() {
     BurracoStorage.startNewEvening(this.state);
+    console.info(`Nuova serata avviata (${this.state.currentGiornataKey})`);
     if (this.state.settings) {
       delete this.state.settings.showByeManual;
     }
@@ -2907,10 +2965,29 @@ class BurracoApp {
       delete this.state.allGiornate[oldKey];
     }
     this.state.currentGiornataKey = newKey;
+    console.info(`Data serata modificata: ${oldKey} -> ${newKey}`);
 
     this.saveState();
     this.render();
     this.closeModal('modalEditDate');
+  }
+
+  async renderDevLogsModal() {
+    const out = document.getElementById('dev-logs-output');
+    if (!out) return;
+
+    const jsLogs = Array.isArray(window.__burracoLogs) ? [...window.__burracoLogs] : [];
+    let pyLogs = [];
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.get_logs === 'function') {
+      try {
+        const res = await window.pywebview.api.get_logs();
+        if (Array.isArray(res)) pyLogs = res;
+      } catch { /* ignore */ }
+    }
+
+    const lines = [...pyLogs, ...jsLogs];
+    out.textContent = lines.length > 0 ? lines.join('\n') : 'Nessun log registrato in questa sessione.';
+    out.scrollTop = out.scrollHeight;
   }
 
   openModal(modalKey) {
@@ -2955,6 +3032,9 @@ class BurracoApp {
     }
     if (modalKey === 'modalPrizepoolInfo') {
       this.renderPrizepoolInfoModal();
+    }
+    if (modalKey === 'modalDevLogs') {
+      this.renderDevLogsModal();
     }
     if (modalKey === 'modalEditDate' && this.inputEditDate) {
       const m = (this.state.currentGiornataKey || '').match(/^serata_(\d{2})(\d{2})(\d{2})/);
@@ -3145,6 +3225,7 @@ class BurracoApp {
   loadEvening(key) {
     const updated = BurracoStorage.loadEvening(this.state, key);
     if (updated) {
+      console.info(`Serata caricata: ${key}`);
       if (this.titleInput) this.titleInput.value = this.state.title;
       this.syncSettingsUI();
       this.render();
