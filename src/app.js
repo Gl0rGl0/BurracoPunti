@@ -410,6 +410,7 @@ class BurracoApp {
     this.btnPrevRound = document.getElementById('btn-prev-round');
     this.btnNextRound = document.getElementById('btn-next-round');
     this.btnToggleRegistrationLock = document.getElementById('btn-toggle-registration-lock');
+    this.roundTableContainer = document.getElementById('round-table-container');
     this.roundProtectiveOverlay = document.getElementById('round-protective-overlay');
     this.btnUnlockRoundScores = document.getElementById('btn-unlock-round-scores');
     this.btnAddPairRow = document.getElementById('btn-add-pair-row') || document.getElementById('btn-add-pair');
@@ -1114,6 +1115,21 @@ class BurracoApp {
       }
     });
 
+    // Evita che la rotella del mouse modifichi accidentalmente i campi numerici durante lo scroll
+    document.addEventListener('wheel', () => {
+      const active = document.activeElement;
+      if (active && active.tagName === 'INPUT' && active.type === 'number') {
+        active.blur();
+      }
+    }, { passive: true });
+
+    this.roundTableContainer?.addEventListener('scroll', () => {
+      if (this.roundProtectiveOverlay && this.roundProtectiveOverlay.style.display !== 'none') {
+        this.roundProtectiveOverlay.style.top = `${this.roundTableContainer.scrollTop}px`;
+        this.roundProtectiveOverlay.style.height = `${this.roundTableContainer.clientHeight}px`;
+      }
+    });
+
     this.settingByePoints?.addEventListener('change', (e) => {
       const parsed = parseInt(e.target.value, 10);
       const val = Math.max(0, Math.min(20, isNaN(parsed) ? 12 : parsed));
@@ -1753,6 +1769,11 @@ class BurracoApp {
       this.roundTable?.classList.remove('is-protected');
       this.setRoundInputsTabindex(0);
     } else if (hasAdvancedPastRound && isCurrentComplete && !isUnlocked) {
+      if (this.roundTableContainer) {
+        this.roundProtectiveOverlay.style.top = `${this.roundTableContainer.scrollTop}px`;
+        this.roundProtectiveOverlay.style.height = `${this.roundTableContainer.clientHeight}px`;
+        this.roundProtectiveOverlay.style.bottom = 'auto';
+      }
       this.roundProtectiveOverlay.style.display = 'flex';
       this.roundTable?.classList.add('is-protected');
       this.setRoundInputsTabindex(-1);
@@ -2524,7 +2545,6 @@ class BurracoApp {
     if (status.empty || !status.allFilled) {
       if (this.roundTitleCheck) this.roundTitleCheck.style.display = 'none';
       if (!status.empty) {
-        this.updateRoundProtectiveOverlay();
         this.updateTabsAndNextButton();
       }
       return;
@@ -2536,7 +2556,6 @@ class BurracoApp {
       this.roundTitleCheck.title = status.message;
     }
 
-    this.updateRoundProtectiveOverlay();
     this.updateTabsAndNextButton();
   }
 
